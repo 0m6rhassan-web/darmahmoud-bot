@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>بوت أسعار الكتب</title>
+    <!-- Tailwind CSS CDN for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts - Inter for a modern look -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles for the chatbot interface */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8; /* Light background color */
+        }
+        .chat-container {
+            max-width: 800px;
+            height: 80vh; /* Chatbot height */
+            margin: 2rem auto;
+            background-color: #ffffff;
+            border-radius: 1.5rem; /* More rounded corners */
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1); /* Larger shadow */
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .chat-messages {
+            flex-grow: 1;
+            padding: 1.5rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem; /* Space between messages */
+        }
+        .message {
+            max-width: 80%;
+            padding: 0.75rem 1rem;
+            border-radius: 1.25rem; /* Rounded corners */
+            word-wrap: break-word;
+        }
+        .user-message {
+            background-color: #dbeafe; /* Light blue for user messages */
+            align-self: flex-start; /* User messages on the right in RTL */
+            border-bottom-right-radius: 0.25rem; /* Square corner for user message */
+        }
+        .bot-message {
+            background-color: #e0f2f7; /* Light cyan for bot messages */
+            align-self: flex-end; /* Bot messages on the left in RTL */
+            border-bottom-left-radius: 0.25rem; /* Square corner for bot message */
+        }
+        .input-area {
+            display: flex;
+            padding: 1.5rem;
+            border-top: 1px solid #e2e8f0;
+            gap: 0.75rem; /* Space between elements */
+        }
+        .input-area input[type="text"] {
+            flex-grow: 1;
+            padding: 0.75rem 1rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 1.5rem; /* Very rounded corners */
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .input-area input[type="text"]:focus {
+            border-color: #3b82f6; /* Blue color on focus */
+        }
+        .input-area button {
+            padding: 0.75rem 1.5rem;
+            background-color: #3b82f6; /* Primary blue color */
+            color: white;
+            border: none;
+            border-radius: 1.5rem; /* Very rounded corners */
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+            box-shadow: 0 4px 8px rgba(59, 130, 246, 0.2); /* Shadow for buttons */
+        }
+        .input-area button:hover {
+            background-color: #2563eb; /* Darker blue on hover */
+            transform: translateY(-2px); /* Slight lift effect on hover */
+        }
+        /* Removed file-upload-area styles as the section is removed */
+        .action-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            padding: 1rem 1.5rem;
+            border-top: 1px solid #e2e8f0;
+            background-color: #f8fafc;
+        }
+        .action-buttons button {
+            padding: 0.75rem 1.5rem;
+            background-color: #60a5fa; /* A slightly different blue for action buttons */
+            color: white;
+            border: none;
+            border-radius: 1.5rem;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+            box-shadow: 0 4px 8px rgba(96, 165, 250, 0.2);
+        }
+        .action-buttons button:hover {
+            background-color: #3b82f6;
+            transform: translateY(-2px);
+        }
+        .action-buttons button:disabled {
+            background-color: #9ca3af; /* Grey out disabled buttons */
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+        .clickable-list-item {
+            cursor: pointer;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.75rem;
+            background-color: #f1f5f9;
+            margin-bottom: 0.5rem;
+            transition: background-color 0.2s;
+        }
+        .clickable-list-item:hover {
+            background-color: #e2e8f0;
+        }
+        /* Removed loading-spinner styles as it's no longer needed */
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen">
+    <div class="chat-container">
+        <!-- Chat messages display area -->
+        <div id="chat-messages" class="chat-messages">
+            <div class="bot-message message">
+                أهلاً بك في بوت أسعار كتب دار محمود للنشر والتوزيع! 📚
+            </div>
+            <div class="bot-message message">
+                جاري تحميل بيانات الكتب من الخادم...
+            </div>
+        </div>
+
+        <!-- Message input area -->
+        <div class="input-area">
+            <input type="text" id="user-input" placeholder="اكتب اسم الكتاب هنا..." class="text-right">
+            <button id="send-button">إرسال</button>
+        </div>
+
+        <!-- Action Buttons Area -->
+        <div class="action-buttons">
+            <button id="show-all-books-button">عرض الموسوعات</button>
+            <button id="show-authors-button">عرض المؤلفين</button>
+            <button id="show-index-button" disabled>عرض الفهرس</button>
+        </div>
+
+        <!-- Removed File upload area -->
+    </div>
+
+    <script>
+        let books = {}; // This will be populated from the server file
+        let lastQueriedBookTitle = null; // To store the title of the last book queried
+
+        // DOM elements
+        const chatMessages = document.getElementById('chat-messages');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+        // Removed fileInput, fileInputLabel, fileStatus as the upload feature is removed
+        const showAllBooksButton = document.getElementById('show-all-books-button');
+        const showAuthorsButton = document.getElementById('show-authors-button');
+        const showIndexButton = document.getElementById('show-index-button');
+
+        // Function to add a message to the chat interface
+        function addMessage(text, sender) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message');
+            if (sender === 'user') {
+                messageDiv.classList.add('user-message');
+            } else {
+                messageDiv.classList.add('bot-message');
+            }
+            messageDiv.innerHTML = text; // Use innerHTML to allow for line breaks and clickable elements
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight; // Auto-scroll to the bottom
+        }
+
+        // Function to look up book price, handling slight misspellings
+        function getBookPrice(bookName) {
+            const normalizedBookName = bookName.toLowerCase().trim();
+            let bestMatch = null;
+            let maxMatchLength = 0; // To track the longest partial match
+
+            for (const title in books) {
+                const normalizedTitle = title.toLowerCase().trim();
+                if (normalizedBookName === normalizedTitle) {
+                    return books[title]; // Exact match found
+                }
+                // Check for partial match (user input is part of the book title)
+                if (normalizedTitle.includes(normalizedBookName) && normalizedBookName.length > maxMatchLength) {
+                    bestMatch = books[title];
+                    maxMatchLength = normalizedBookName.length;
+                }
+                // Reverse partial match (book title is part of user input)
+                if (normalizedBookName.includes(normalizedTitle) && normalizedTitle.length > maxMatchLength) {
+                    bestMatch = books[title];
+                    maxMatchLength = normalizedTitle.length;
+                }
+            }
+            return bestMatch; // Return the best partial match or null if no match
+        }
+
+        // Function to handle sending a message from the user
+        function sendMessage() {
+            const message = userInput.value.trim();
+            if (message === '') return; // Do nothing if the message is empty
+
+            addMessage(message, 'user'); // Display user's message
+            userInput.value = ''; // Clear the input field
+
+            const bookInfo = getBookPrice(message);
+
+            if (bookInfo) {
+                let response = `الكتاب: <b>${message}</b><br>`;
+                response += `المؤلف: <b>${bookInfo.author}</b><br>`;
+                response += `عدد المجلدات: <b>${bookInfo.volumes}</b><br>`;
+                response += `السعر الأساسي: <b>${bookInfo.original_price} جنيه</b><br>`;
+                response += `السعر بعد الخصم: <b>${bookInfo.price} جنيه</b>`;
+                addMessage(response, 'bot'); // Display bot's response
+                lastQueriedBookTitle = message; // Store the last queried book
+                showIndexButton.disabled = false; // Enable the "Show Index" button
+            } else {
+                addMessage(`عذراً، لم أجد معلومات عن الكتاب '<b>${message}</b>'. يرجى التحقق من الاسم والمحاولة مرة أخرى.`, 'bot');
+                lastQueriedBookTitle = null; // Reset if no book found
+                showIndexButton.disabled = true; // Disable the "Show Index" button
+            }
+        }
+
+        // Event listener for sending messages (click on send button)
+        sendButton.addEventListener('click', () => {
+            sendMessage();
+        });
+
+        // Event listener for sending messages (Enter key press in input field)
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Function to display all books
+        showAllBooksButton.addEventListener('click', () => {
+            let responseHtml = "<b>قائمة الموسوعات المتاحة:</b><br>";
+            const bookTitles = Object.keys(books).sort(); // Sort alphabetically
+            
+            if (bookTitles.length === 0) {
+                responseHtml += "لا توجد موسوعات متاحة حالياً. يرجى التأكد من وجود ملف 'books.txt' على الخادم.";
+            } else {
+                bookTitles.forEach(title => {
+                    const author = books[title].author;
+                    responseHtml += `<div class="clickable-list-item" onclick="selectBook('${title.replace(/'/g, "\\'")}')">` +
+                                    `<b>${title}</b> - ${author}` +
+                                    `</div>`;
+                });
+            }
+            addMessage(responseHtml, 'bot');
+            lastQueriedBookTitle = null; // Reset last queried book
+            showIndexButton.disabled = true; // Disable the "Show Index" button
+        });
+
+        // Function to display all unique authors
+        showAuthorsButton.addEventListener('click', () => {
+            const authors = new Set();
+            for (const title in books) {
+                authors.add(books[title].author);
+            }
+            const sortedAuthors = Array.from(authors).sort(); // Sort alphabetically
+
+            let responseHtml = "<b>قائمة المؤلفين المتاحين:</b><br>";
+            if (sortedAuthors.length === 0) {
+                responseHtml += "لا يوجد مؤلفون متاحون حالياً. يرجى التأكد من وجود ملف 'books.txt' على الخادم.";
+            } else {
+                sortedAuthors.forEach(author => {
+                    responseHtml += `<div class="clickable-list-item" onclick="selectAuthor('${author.replace(/'/g, "\\'")}')">` +
+                                    `<b>${author}</b>` +
+                                    `</div>`;
+                });
+            }
+            addMessage(responseHtml, 'bot');
+            lastQueriedBookTitle = null; // Reset last queried book
+            showIndexButton.disabled = true; // Disable the "Show Index" button
+        });
+
+        // Function to display the index of the last queried book
+        showIndexButton.addEventListener('click', () => {
+            if (lastQueriedBookTitle && books[lastQueriedBookTitle]) {
+                const bookIndex = books[lastQueriedBookTitle].index;
+                if (bookIndex) {
+                    addMessage(`<b>فهرس موسوعة: ${lastQueriedBookTitle}</b><br>${bookIndex.replace(/\n/g, '<br>')}`, 'bot');
+                } else {
+                    addMessage(`عذراً، لا يتوفر فهرس لموسوعة '<b>${lastQueriedBookTitle}</b>' حالياً.`, 'bot');
+                }
+            } else {
+                addMessage(`يرجى الاستعلام عن موسوعة أولاً لعرض فهرسها.`, 'bot');
+            }
+        });
+
+        // Global function to be called from onclick for selecting a book
+        window.selectBook = function(bookTitle) {
+            userInput.value = bookTitle; // Put the selected book title in the input
+            sendMessage(); // Trigger search for this book
+        };
+
+        // Global function to be called from onclick for selecting an author
+        window.selectAuthor = function(authorName) {
+            let responseHtml = `<b>موسوعات المؤلف: ${authorName}</b><br>`;
+            let foundBooks = false;
+            for (const title in books) {
+                if (books[title].author === authorName) {
+                    foundBooks = true;
+                    responseHtml += `<div class="clickable-list-item" onclick="selectBook('${title.replace(/'/g, "\\'")}')">` +
+                                    `<b>${title}</b>` +
+                                    `</div>`;
+                }
+            }
+            if (!foundBooks) {
+                responseHtml += "لا توجد موسوعات لهذا المؤلف في القائمة.";
+            }
+            addMessage(responseHtml, 'bot');
+            lastQueriedBookTitle = null; // Reset last queried book
+            showIndexButton.disabled = true; // Disable the "Show Index" button
+        };
+
+        // Function to parse file content and update the local books object
+        function parseFileContent(content) {
+            const lines = content.split('\n');
+            const newBooks = {}; // Temporary object for new books
+
+            // Skip the first line (headers)
+            for (let i = 1; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line) {
+                    // This regex handles commas within quoted strings correctly
+                    const parts = line.match(/(?:[^",]+|"(?:[^"]|"")*")+/g);
+                    if (parts && parts.length >= 6) { 
+                        const cleanParts = parts.map(p => p.replace(/^"|"$/g, '').trim());
+
+                        // Adjusted indices based on the new data format provided by the user
+                        // Assuming the format is: Index, البيان, اسم المؤلف, الأجزاء, الأساسي, السعر بعد الخصم
+                        const title = cleanParts[1]; // البيان (اسم الكتاب)
+                        const author = cleanParts[2]; // اسم المؤلف
+                        const volumes = cleanParts[3]; // الأجزاء
+                        const originalPrice = parseFloat(cleanParts[4]); // الأساسي
+                        const priceAfterDiscount = parseFloat(cleanParts[5]); // السعر بعد الخصم
+
+                        if (title && !isNaN(priceAfterDiscount) && !isNaN(originalPrice)) {
+                            newBooks[title] = {
+                                price: priceAfterDiscount,
+                                original_price: originalPrice,
+                                volumes: volumes,
+                                author: author,
+                                index: "فهرس افتراضي (يمكن تعديله يدوياً أو رفعه بعمود منفصل)" 
+                            };
+                        }
+                    }
+                }
+            }
+            // Overwrite the existing books object with the new books from the file
+            books = newBooks;
+        }
+
+        // Function to fetch books from a TXT file located on the server
+        async function fetchBooksFromServerFile() {
+            try {
+                const response = await fetch('books.txt'); // Changed to books.txt
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const fileContent = await response.text();
+                parseFileContent(fileContent);
+                addMessage(`تم تحميل ${Object.keys(books).length} كتاب بنجاح من ملف الخادم.`, 'bot');
+            } catch (error) {
+                addMessage(`عذراً، حدث خطأ أثناء تحميل بيانات الكتب من الخادم: ${error.message}. يرجى التأكد من وجود ملف 'books.txt' في نفس مجلد ملف HTML.`, 'bot');
+                console.error("Error fetching books from server file:", error);
+            }
+        }
+
+        // Initial setup on window load
+        window.onload = () => {
+            fetchBooksFromServerFile(); // Load books from the server file when the page loads
+        };
+
+    </script>
+</body>
+</html>
